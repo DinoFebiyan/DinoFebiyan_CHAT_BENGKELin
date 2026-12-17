@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS bengkel (
   nama_bengkel TEXT NOT NULL,
   alamat TEXT NOT NULL DEFAULT '',
   nomor_wa TEXT NOT NULL,
+  latitude DOUBLE PRECISION,
+  longitude DOUBLE PRECISION,
   status TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'active', 'rejected', 'suspended')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

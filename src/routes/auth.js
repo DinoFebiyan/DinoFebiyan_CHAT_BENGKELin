@@ -10,7 +10,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Pendaftaran mandiri MITRA BENGKEL — menunggu persetujuan admin
 router.post('/register', async (req, res) => {
   try {
-    const { nama_akun, email, password, nama_bengkel, nomor_wa, alamat } = req.body || {};
+    const { nama_akun, email, password, nama_bengkel, nomor_wa, alamat, latitude, longitude } = req.body || {};
     if (!nama_akun || !nama_akun.trim()) return res.status(400).json({ error: 'Nama pemilik akun wajib diisi.' });
     if (!nama_bengkel || !nama_bengkel.trim()) return res.status(400).json({ error: 'Nama bengkel wajib diisi.' });
     if (!EMAIL_RE.test(email || '')) return res.status(400).json({ error: 'Email tidak valid.' });
@@ -23,14 +23,17 @@ router.post('/register', async (req, res) => {
     const [exists] = await db.query('SELECT id FROM users WHERE email = ?', [email.toLowerCase()]);
     if (exists.length) return res.status(409).json({ error: 'Email sudah terdaftar.' });
 
+    const lat = latitude !== '' && latitude != null ? parseFloat(latitude) : null;
+    const lng = longitude !== '' && longitude != null ? parseFloat(longitude) : null;
+
     const hash = await bcrypt.hash(password, 10);
     const [u] = await db.query(
         "INSERT INTO users (nama, email, password_hash, role) VALUES (?, ?, ?, 'bengkel') RETURNING id",
       [nama_akun.trim(), email.toLowerCase(), hash]
     );
     await db.query(
-        "INSERT INTO bengkel (user_id, nama_bengkel, nomor_wa, alamat, status) VALUES (?, ?, ?, ?, 'pending') RETURNING id",
-      [u.insertId, nama_bengkel.trim(), wa, String(alamat || '').trim()]
+        "INSERT INTO bengkel (user_id, nama_bengkel, nomor_wa, alamat, latitude, longitude, status) VALUES (?, ?, ?, ?, ?, ?, 'pending') RETURNING id",
+      [u.insertId, nama_bengkel.trim(), wa, String(alamat || '').trim(), isNaN(lat) ? null : lat, isNaN(lng) ? null : lng]
     );
     res.json({ ok: true, message: 'Pendaftaran berhasil! Silakan tunggu persetujuan admin.' });
   } catch (err) {
@@ -81,7 +84,7 @@ router.get('/me', async (req, res) => {
   const u = req.session.user;
   let bengkelId = null;
   if (u.role === 'bengkel') {
-    const [b] = await db.query('SELECT id, nomor_wa, nama_bengkel, alamat, status FROM bengkel WHERE user_id = ?', [u.id]);
+    const [b] = await db.query('SELECT id, nomor_wa, nama_bengkel, alamat, latitude, longitude, status FROM bengkel WHERE user_id = ?', [u.id]);
     if (b.length) {
       bengkelId = b[0].id;
       return res.json({
@@ -91,6 +94,8 @@ router.get('/me', async (req, res) => {
           namaBengkel: b[0].nama_bengkel,
           nomorWa: b[0].nomor_wa,
           alamat: b[0].alamat,
+          latitude: b[0].latitude,
+          longitude: b[0].longitude,
           status: b[0].status,
         },
       });
@@ -99,10 +104,10 @@ router.get('/me', async (req, res) => {
   res.json({ user: { ...u, bengkelId } });
 });
 
-// Bengkel update seluruh informasi bengkel (nama, alamat, WA, email, password)
+// Bengkel update seluruh informasi bengkel (nama, alamat, WA, email, password, lat, lng)
 router.put('/bengkel-profile', requireRole('bengkel'), async (req, res) => {
   try {
-    const { nama, nama_bengkel, nomor_wa, alamat, email, password } = req.body || {};
+    const { nama, nama_bengkel, nomor_wa, alamat, latitude, longitude, email, password } = req.body || {};
     const userId = req.session.user.id;
 
     // Ganti nama pemilik bengkel (opsional)
@@ -136,9 +141,12 @@ router.put('/bengkel-profile', requireRole('bengkel'), async (req, res) => {
       await db.query('UPDATE users SET password_hash = ? WHERE id = ?', [hash, userId]);
     }
 
+    const lat = latitude !== '' && latitude != null ? parseFloat(latitude) : null;
+    const lng = longitude !== '' && longitude != null ? parseFloat(longitude) : null;
+
     await db.query(
-      'UPDATE bengkel SET nama_bengkel = ?, nomor_wa = ?, alamat = ? WHERE user_id = ?',
-      [nama_bengkel.trim(), wa, String(alamat || '').trim(), userId]
+      'UPDATE bengkel SET nama_bengkel = ?, nomor_wa = ?, alamat = ?, latitude = ?, longitude = ? WHERE user_id = ?',
+      [nama_bengkel.trim(), wa, String(alamat || '').trim(), isNaN(lat) ? null : lat, isNaN(lng) ? null : lng, userId]
     );
 
     if (email !== undefined) req.session.user.email = email.toLowerCase();

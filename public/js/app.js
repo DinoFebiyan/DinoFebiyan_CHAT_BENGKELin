@@ -1,4 +1,78 @@
-/* ============ UTIL ============ */
+/* ============ GEOLOCATION & HAVERSINE (Robust Timeout & Fallback) ============ */
+let userCoords = null;
+
+function calculateDistance(lat1, lon1, lat2, lon2) {
+  if (!lat1 || !lon1 || !lat2 || !lon2) return null;
+  const R = 6371; // Radius bumi dalam km
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Number((R * c).toFixed(1));
+}
+
+function requestUserLocation(silent = false) {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) {
+      if (!silent) showToast('Geolocation tidak didukung oleh browser Anda.', true);
+      resolve(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (!silent) showToast('Waktu permintaan GPS habis. Menggunakan mode default.', true);
+      resolve(null);
+    }, 8000);
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        clearTimeout(timer);
+        userCoords = {
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+        };
+        if (!silent) showToast(`Lokasi GPS terdeteksi: ${userCoords.latitude.toFixed(4)}, ${userCoords.longitude.toFixed(4)}`);
+        resolve(userCoords);
+      },
+      (err) => {
+        clearTimeout(timer);
+        if (!silent) {
+          let msg = 'Gagal mendeteksi lokasi GPS.';
+          if (err.code === 1) msg = 'Izin lokasi GPS ditolak oleh pengguna.';
+          else if (err.code === 2) msg = 'Posisi GPS tidak tersedia.';
+          else if (err.code === 3) msg = 'Waktu permintaan GPS habis.';
+          showToast(msg, true);
+        }
+        resolve(null);
+      },
+      { enableHighAccuracy: false, timeout: 7500, maximumAge: 60000 }
+    );
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const btnGps = $('btnGps');
+  if (btnGps) {
+    btnGps.addEventListener('click', async () => {
+      btnGps.textContent = '📍 Mendeteksi GPS...';
+      const coords = await requestUserLocation(false);
+      btnGps.textContent = coords ? '📍 GPS Aktif' : '📍 Ambil Lokasi GPS';
+      if (coords) {
+        const locInput = $('riderLocation');
+        if (locInput) locInput.value = `Koordinat GPS: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`;
+      }
+    });
+  }
+
+  const btnEmg = $('btnEmergency');
+  if (btnEmg) {
+    btnEmg.addEventListener('click', openEmergencyModal);
+  }
+});
 function escapeHTML(str) {
   return String(str == null ? '' : str)
     .replace(/&/g, '&amp;')
@@ -138,7 +212,7 @@ function renderNav() {
       <button type="button" class="btn-logout" id="btnLogout">Keluar</button>`;
     $('btnLogout').addEventListener('click', doLogout);
   } else {
-    navRight.innerHTML = `<button type="button" class="btn-nav" id="btnGoLogin">Masuk / Daftar Mitra</button>`;
+    navRight.innerHTML = `<button type="button" class="btn-nav" id="btnGoLogin">Masuk</button>`;
     $('btnGoLogin').addEventListener('click', () => showAuth('login'));
   }
 }
@@ -248,6 +322,8 @@ $('registerForm').addEventListener('submit', async (e) => {
         password: $('regPassword').value,
         nomor_wa: $('regWa').value,
         alamat: $('regAlamat').value.trim(),
+        latitude: $('regLat') ? $('regLat').value.trim() : '',
+        longitude: $('regLng') ? $('regLng').value.trim() : '',
       },
     });
     showToast(data.message || 'Pendaftaran berhasil! Tunggu persetujuan admin.');
@@ -337,21 +413,26 @@ function renderCatalog() {
 /* ============ MODAL DETAIL LAYANAN ============ */
 function buildWhatsAppUrl(item) {
   const riderName = $('riderName').value.trim() || 'Pengendara';
-  const riderLocation = $('riderLocation').value.trim() || 'Belum diisi (akan kirim shareloc)';
-  const phone = (item ? item.nomor_wa : sosPhone()) || '6281234567890';
+  const riderLocation = $('riderLocation').value.trim() || 'Lokasi Darurat';
+  const phone = (item ? item.nomor_wa : '') || '6281234567890';
+
+  const mapsLink = userCoords
+    ? `https://www.google.com/maps?q=${userCoords.latitude},${userCoords.longitude}`
+    : `https://www.google.com/maps?q=${encodeURIComponent(riderLocation)}`;
 
   const serviceText = item
-    ? `*Layanan/Produk:* ${item.nama} (${formatRupiah(item.harga)})\n*Mitra:* ${item.nama_bengkel}`
-    : `*Layanan/Produk:* BANTUAN DARURAT CEPAT (SOS)`;
+    ? `*Layanan/Produk:* ${item.nama} (${formatRupiah(item.harga)})\n*Bengkel:* ${item.nama_bengkel}`
+    : `*Permintaan Bantuan Darurat Kendaraan*`;
 
   const text = [
-    `Halo Mitra *BENGKELIN!*, saya butuh bantuan kendaraan:`,
+    `Halo Mitra *BENGKELIN!*, saya butuh bantuan darurat:`,
     ``,
     serviceText,
     `*Pemesan/Kendaraan:* ${riderName}`,
     `*Patokan Lokasi:* ${riderLocation}`,
+    `*Google Maps:* ${mapsLink}`,
     ``,
-    `Mohon konfirmasi ketersediaan & estimasi tiba. Terima kasih!`,
+    `Mohon konfirmasi ketersediaan & segera meluncur. Terima kasih!`,
   ].join('\n');
 
   return `https://wa.me/${phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(text)}`;
@@ -415,39 +496,120 @@ $('searchInput').addEventListener('input', loadCatalog);
 $('categoryFilter').addEventListener('change', loadCatalog);
 $('sortSelect').addEventListener('change', loadCatalog);
 
-/* ============ PANGGIL DARURAT (mitra terlama = terpercaya) ============ */
-let emergencyBengkel = null;
-
-function buildEmergencyMessage() {
-  const riderName = $('riderName').value.trim() || 'Pengendara';
-  const riderLocation = $('riderLocation').value.trim() || 'Belum diisi (akan kirim shareloc)';
-  return [
-    `Halo Mitra *BENGKELIN!* (${emergencyBengkel.nama_bengkel}), saya butuh BANTUAN DARURAT kendaraan:`,
-    ``,
-    `*Pemesan/Kendaraan:* ${riderName}`,
-    `*Patokan Lokasi:* ${riderLocation}`,
-    `*Kondisi:* Saya belum yakin kerusakannya, mohon bantuan pemeriksaan di lokasi.`,
-    ``,
-    `Mohon segera datang & konfirmasi estimasi tiba. Terima kasih!`,
-  ].join('\n');
-}
-
+$('btnEmergency').removeEventListener('click', openEmergencyModal);
+/* ============ PENCARIAN BENGKEL TERDEKAT (Geolocation + Haversine) ============ */
 async function openEmergencyModal() {
+  const modal = $('emergencyModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  modal.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+
+  const loadingEl = $('emgLoading');
+  const listEl = $('emgBengkelList');
+  if (loadingEl) {
+    loadingEl.classList.remove('hidden');
+    loadingEl.textContent = '📡 Mendapatkan posisi GPS Anda...';
+  }
+  if (listEl) listEl.innerHTML = '';
+
+  let coords = userCoords;
+  if (!coords) {
+    coords = await requestUserLocation(true);
+    if (coords) userCoords = coords;
+  }
+
+  if (loadingEl) loadingEl.textContent = '🔍 Menghitung jarak ke bengkel terdekat di Jawa Timur...';
+
   try {
-    const data = await api('/api/emergency-bengkel');
-    emergencyBengkel = data.bengkel;
-    const since = new Date(emergencyBengkel.created_at).toLocaleDateString('id-ID', { year: 'numeric', month: 'long' });
-    $('emgShopInfo').innerHTML = `
-      <strong>${escapeHTML(emergencyBengkel.nama_bengkel)}</strong>
-      <span>Mitra terlama — bergabung sejak ${since}</span>`;
-    $('emgMessage').value = buildEmergencyMessage();
-    $('emergencyModal').classList.remove('hidden');
-    $('emergencyModal').setAttribute('aria-hidden', 'false');
-    document.body.style.overflow = 'hidden';
+    const latParam = coords ? `?lat=${coords.latitude}&lng=${coords.longitude}` : '';
+    const data = await api('/api/nearest-bengkel' + latParam);
+    const bengkelArr = data.bengkel || [];
+
+    if (loadingEl) loadingEl.classList.add('hidden');
+
+    if (!bengkelArr.length) {
+      if (listEl) listEl.innerHTML = `<div style="text-align:center; color:var(--text-muted); padding:20px;">Belum ada mitra bengkel aktif.</div>`;
+      return;
+    }
+
+    if (listEl) {
+      listEl.innerHTML = bengkelArr
+        .map((b) => {
+          const distBadge = b.distance !== null 
+            ? `<span class="stock-pill" style="background:#dbeafe; color:#1e40af;">📍 ${b.distance} km</span>`
+            : `<span class="stock-pill" style="background:#f3f4f6; color:#4b5563;">Jawa Timur</span>`;
+          
+          return `
+            <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:6px;">
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                <div>
+                  <strong style="font-size:0.98rem; display:block; margin-bottom:2px;">${escapeHTML(b.nama_bengkel)}</strong>
+                  <span style="font-size:0.78rem; color:var(--text-muted); display:block;">${escapeHTML(b.alamat || 'Jawa Timur')}</span>
+                </div>
+                ${distBadge}
+              </div>
+              <button type="button" class="btn btn-wa btn-sm" data-callwa="${b.nomor_wa}" data-shopname="${escapeHTML(b.nama_bengkel)}" style="margin-top:4px;">
+                💬 Hubungi WhatsApp Bengkel
+              </button>
+            </div>
+          `;
+        })
+        .join('');
+
+      listEl.querySelectorAll('[data-callwa]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const phone = btn.dataset.callwa.replace(/[^0-9]/g, '');
+          const shopName = btn.dataset.shopname;
+          const riderName = $('riderName') ? $('riderName').value.trim() : 'Pengendara';
+          const riderLocation = $('riderLocation') ? $('riderLocation').value.trim() : 'Lokasi Darurat';
+          const mapsLink = userCoords
+            ? `https://www.google.com/maps?q=${userCoords.latitude},${userCoords.longitude}`
+            : `https://www.google.com/maps?q=${encodeURIComponent(riderLocation)}`;
+
+          const text = [
+            `Halo Mitra *${shopName}* (via BENGKELIN!), saya butuh bantuan darurat:`,
+            ``,
+            `*Pemesan/Kendaraan:* ${riderName}`,
+            `*Patokan Lokasi:* ${riderLocation}`,
+            `*Google Maps:* ${mapsLink}`,
+            ``,
+            `Mohon segera konfirmasi & meluncur ke lokasi. Terima kasih!`,
+          ].join('\n');
+
+          window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+          closeEmergencyModal();
+        });
+      });
+    }
+
   } catch (err) {
+    if (loadingEl) loadingEl.textContent = 'Gagal memuat daftar bengkel terdekat.';
     showToast(err.message, true);
   }
 }
+
+function closeEmergencyModal() {
+  const modal = $('emergencyModal');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.setAttribute('aria-hidden', 'true');
+  }
+  document.body.style.overflow = '';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const emgClose = $('emgClose');
+  if (emgClose) emgClose.addEventListener('click', closeEmergencyModal);
+  const emgCloseBtn = $('emgCloseBtn');
+  if (emgCloseBtn) emgCloseBtn.addEventListener('click', closeEmergencyModal);
+  const emgModal = $('emergencyModal');
+  if (emgModal) {
+    emgModal.addEventListener('click', (e) => {
+      if (e.target === emgModal) closeEmergencyModal();
+    });
+  }
+});
 
 function closeEmergencyModal() {
   $('emergencyModal').classList.add('hidden');
@@ -457,16 +619,9 @@ function closeEmergencyModal() {
 
 $('btnEmergency').addEventListener('click', openEmergencyModal);
 $('emgClose').addEventListener('click', closeEmergencyModal);
+$('emgCloseBtn').addEventListener('click', closeEmergencyModal);
 $('emergencyModal').addEventListener('click', (e) => {
   if (e.target === $('emergencyModal')) closeEmergencyModal();
-});
-
-$('emgSendBtn').addEventListener('click', () => {
-  if (!emergencyBengkel) return;
-  const phone = emergencyBengkel.nomor_wa.replace(/[^0-9]/g, '');
-  const text = $('emgMessage').value.trim() || buildEmergencyMessage();
-  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-  closeEmergencyModal();
 });
 
 $('searchInput').addEventListener('input', loadCatalog);
@@ -602,7 +757,7 @@ function renderBengkelTable() {
   );
 }
 
-/* Simpan Informasi Bengkel (nama pemilik, nama bengkel, alamat, WA, email, password opsional) */
+/* Simpan Informasi Bengkel (nama pemilik, nama bengkel, alamat, WA, email, password opsional, lat, lng) */
 $('profileForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
@@ -612,6 +767,8 @@ $('profileForm').addEventListener('submit', async (e) => {
         nama: $('pfNamaAkun').value.trim(),
         nama_bengkel: $('pfNamaBengkel').value.trim(),
         alamat: $('pfAlamat').value.trim(),
+        latitude: $('pfLat') ? $('pfLat').value.trim() : '',
+        longitude: $('pfLng') ? $('pfLng').value.trim() : '',
         nomor_wa: $('pfWa').value,
         email: $('pfEmail').value.trim(),
         password: $('pfPassword').value,
@@ -877,6 +1034,8 @@ $('bengkelForm').addEventListener('submit', async (e) => {
         nama_bengkel: $('bkNamaBengkel').value.trim(),
         nomor_wa: $('bkWa').value,
         alamat: $('bkAlamat').value.trim(),
+        latitude: $('bkLat') ? $('bkLat').value.trim() : '',
+        longitude: $('bkLng') ? $('bkLng').value.trim() : '',
       },
     });
     showToast('Mitra bengkel baru berhasil ditambahkan.');
@@ -898,9 +1057,29 @@ $('brandHome').addEventListener('click', (e) => {
   switchView(role === 'admin' ? 'admin' : role === 'bengkel' ? 'bengkel' : 'catalog');
 });
 
-/* ============ INIT ============ */
-/* Katalog publik langsung tampil tanpa login; form masuk/daftar hanya muncul saat diminta */
+/* ============ GPS HELPERS UNTUK FORM REGISTRASI, PROFIL, DAN ADMIN ============ */
+function setupGpsButton(btnId, latId, lngId) {
+  const btn = $(btnId);
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    btn.textContent = '📍 Mendeteksi GPS...';
+    const coords = await requestUserLocation(false);
+    btn.textContent = coords ? '📍 Lokasi Berhasil Diambil' : '📍 Gunakan Lokasi Saat Ini (GPS)';
+    if (coords) {
+      const latEl = $(latId);
+      const lngEl = $(lngId);
+      if (latEl) latEl.value = coords.latitude;
+      if (lngEl) lngEl.value = coords.longitude;
+    }
+  });
+}
+
+setupGpsButton('btnRegGps', 'regLat', 'regLng');
+setupGpsButton('btnPfGps', 'pfLat', 'pfLng');
+setupGpsButton('btnBkGps', 'bkLat', 'bkLng');
 (async function init() {
+  renderNav();
+  renderFooterKategori();
   try {
     const data = await api('/api/auth/me');
     if (data.user) state.user = data.user;

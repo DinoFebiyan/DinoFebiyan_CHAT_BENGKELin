@@ -37,6 +37,11 @@ async function main() {
     "UPDATE layanan SET stok = 1 WHERE kategori IN ('Jasa Bengkel', 'Kunci Serep') AND stok > 1"
   );
 
+  await db.query(
+    `UPDATE bengkel SET status = 'active'
+     WHERE nama_bengkel IN ('Bengkel Amanah Motor', 'Lapak BBM & Kunci Rapi', 'Bengkel Sinar Jaya')`
+  );
+
   console.log('[SELESAI]');
   await db.getPool().end();
 }
@@ -67,7 +72,7 @@ async function seed() {
   ];
   for (const b of bengkelData) {
     await db.query(
-      'INSERT INTO bengkel (user_id, nama_bengkel, nomor_wa, alamat) VALUES (?, ?, ?, ?)',
+      "INSERT INTO bengkel (user_id, nama_bengkel, nomor_wa, alamat, status) VALUES (?, ?, ?, ?, 'active')",
       b
     );
   }
@@ -89,12 +94,8 @@ const LAYANAN_DUMMY = [
     'Pengecekan sekring putus, soket kendor, atau penggantian bohlam utama kendaraan.', '/image/TeknisiPerbaikan.jpg'],
   ['Bengkel Amanah Motor', 'Air Radiator Coolant Premix (1L)', 'Suku Cadang & Oli', 22000, 0,
     'Cairan pendingin siap pakai untuk mengatasi indikator suhu mesin overheat.', '/image/OliYamalub.jpeg'],
-  ['Bengkel Amanah Motor', 'Ganti Busi + Cek Persneling Matic', 'Jasa Bengkel', 40000, 1,
-    'Penggantian busi standar dan pemeriksaan persneling matic di lokasi kendaraan.', '/image/TeknisiPerbaikan.jpg'],
-  ['Bengkel Amanah Motor', 'Servis Ringan Motor Matic Panggilan', 'Jasa Bengkel', 85000, 1,
-    'Paket ganti oli, cek baterai, dan tuning ringan tanpa perlu ke bengkel.', '/image/TeknisiPerbaikan.jpg'],
-  ['Bengkel Amanah Motor', 'Kampas Rem Depan + Jasa Pasang', 'Suku Cadang & Oli', 65000, 5,
-    'Kampas rem berkualitas dengan pemasangan langsung di lokasi Anda.', '/image/OliShell.jpg'],
+  ['Bengkel Amanah Motor', 'Oli Mesin Yamalube 10W-40 (1L)', 'Suku Cadang & Oli', 48000, 7,
+    'Oli mesin original Yamalube Super 10W-40 untuk motor bebek, matic, dan sport.', '/image/OliYamalub.jpeg'],
   // Lapak BBM & Kunci Rapi
   ['Lapak BBM & Kunci Rapi', 'Bensin Pertalite Eceran Antar (2L)', 'Bahan Bakar', 24000, 10,
     'Paket darurat kehabisan bensin 2 liter dengan jerigen bersih siap antar cepat.', '/image/bensin.jpg'],
@@ -104,6 +105,8 @@ const LAYANAN_DUMMY = [
     'Pembuatan anak kunci cadangan presisi di tempat untuk kunci patah atau hilang.', '/image/kunci.jpg'],
   ['Lapak BBM & Kunci Rapi', 'Jasa Buka Jok Motor Terkunci', 'Kunci Serep', 30000, 1,
     'Penanganan kunci tertinggal di dalam bagasi jok tanpa merusak rumah kunci.', '/image/kunci.jpg'],
+  ['Lapak BBM & Kunci Rapi', 'Jasa Buka Pintu Mobil Terkunci', 'Kunci Serep', 60000, 1,
+    'Membuka pintu mobil tanpa merusak dengan alat khusus saat kunci tertinggal di dalam kabin.', '/image/kunci.jpg'],
   ['Lapak BBM & Kunci Rapi', 'Bensin Pertamax Turbo Antar (1L)', 'Bahan Bakar', 20000, 8,
     'RON 98 untuk kendaraan performa tinggi, kemasan 1 liter siap antar.', '/image/bensin.jpg'],
   ['Lapak BBM & Kunci Rapi', 'Solar Eceran Antar (2L)', 'Bahan Bakar', 18000, 4,
@@ -113,6 +116,8 @@ const LAYANAN_DUMMY = [
   ['Lapak BBM & Kunci Rapi', 'Ganti Baterai Kunci Remote Kendaraan', 'Kunci Serep', 35000, 1,
     'Penggantian baterai kunci remote motor/mobil langsung di lokasi, cepat & rapi.', '/image/kunci.jpg'],
   // Bengkel Sinar Jaya
+  ['Bengkel Sinar Jaya', 'Bensin Pertamax Eceran Antar (5L)', 'Bahan Bakar', 68000, 3,
+    'Paket hemat 5 liter Pertamax RON 92 untuk mobil yang kehabisan BBM jauh dari SPBU.', '/image/bensin.jpg'],
   ['Bengkel Sinar Jaya', 'Servis Motor Darurat Tidak Nyala', 'Jasa Bengkel', 60000, 1,
     'Pemeriksaan aki, busi, dan sistem pengapian di lokasi mogok kendaraan.', '/image/TeknisiPerbaikan.jpg'],
   ['Bengkel Sinar Jaya', 'Isi Angin & Cek Tekanan Ban Darurat', 'Jasa Bengkel', 15000, 1,
@@ -125,10 +130,28 @@ const LAYANAN_DUMMY = [
     'Penggantian oli gardan motor matic dengan pemeriksaan kebocoran.', '/image/OliYamalub.jpeg'],
 ];
 
+// Dummy lama yang tidak dipakai lagi (dihapus dari bengkel dummy agar demo tetap 20 katalog)
+const LAYANAN_DUMMY_DIHAPUS = [
+  'Ganti Busi + Cek Persneling Matic',
+  'Servis Ringan Motor Matic Panggilan',
+  'Kampas Rem Depan + Jasa Pasang',
+];
+
 // Pastikan seluruh katalog dummy ada (aman dijalankan berulang)
 async function ensureDummyLayanan() {
   const [bengkelRows] = await db.query('SELECT id, nama_bengkel FROM bengkel');
   const bengkelMap = Object.fromEntries(bengkelRows.map((b) => [b.nama_bengkel, b.id]));
+  const dummyIds = Object.values(bengkelMap);
+  const dummyPlaceholders = dummyIds.map(() => '?').join(',');
+  const removedPlaceholders = LAYANAN_DUMMY_DIHAPUS.map(() => '?').join(',');
+
+  // Hapus sisa dummy lama milik bengkel dummy
+  if (dummyIds.length) {
+    await db.query(
+      `DELETE FROM layanan WHERE nama IN (${removedPlaceholders}) AND bengkel_id IN (${dummyPlaceholders})`,
+      [...LAYANAN_DUMMY_DIHAPUS, ...dummyIds]
+    );
+  }
 
   const [existing] = await db.query(
     `SELECT nama FROM layanan WHERE nama IN (${LAYANAN_DUMMY.map(() => '?').join(',')})`,

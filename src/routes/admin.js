@@ -27,7 +27,7 @@ router.get('/bengkel', requireRole('admin'), async (req, res) => {
 // Tambah bengkel — HANYA admin
 router.post('/bengkel', requireRole('admin'), async (req, res) => {
   try {
-    const { nama_akun, email, password, nama_bengkel, nomor_wa, alamat } = req.body || {};
+    const { nama_akun, email, password, nama_bengkel, nomor_wa, alamat, latitude, longitude } = req.body || {};
     if (!nama_akun || !nama_akun.trim()) return res.status(400).json({ error: 'Nama akun wajib diisi.' });
     if (!nama_bengkel || !nama_bengkel.trim()) return res.status(400).json({ error: 'Nama bengkel wajib diisi.' });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email || '')) return res.status(400).json({ error: 'Email tidak valid.' });
@@ -38,14 +38,17 @@ router.post('/bengkel', requireRole('admin'), async (req, res) => {
     const [exists] = await db.query('SELECT id FROM users WHERE email = ?', [email.toLowerCase()]);
     if (exists.length) return res.status(409).json({ error: 'Email sudah terdaftar.' });
 
+    const lat = latitude !== '' && latitude != null ? parseFloat(latitude) : null;
+    const lng = longitude !== '' && longitude != null ? parseFloat(longitude) : null;
+
     const hash = await bcrypt.hash(password, 10);
     const [u] = await db.query(
         "INSERT INTO users (nama, email, password_hash, role) VALUES (?, ?, ?, 'bengkel') RETURNING id",
       [nama_akun.trim(), email.toLowerCase(), hash]
     );
     await db.query(
-        "INSERT INTO bengkel (user_id, nama_bengkel, nomor_wa, alamat, status) VALUES (?, ?, ?, ?, 'active') RETURNING id",
-      [u.insertId, nama_bengkel.trim(), wa, String(alamat || '').trim()]
+        "INSERT INTO bengkel (user_id, nama_bengkel, nomor_wa, alamat, latitude, longitude, status) VALUES (?, ?, ?, ?, ?, ?, 'active') RETURNING id",
+      [u.insertId, nama_bengkel.trim(), wa, String(alamat || '').trim(), isNaN(lat) ? null : lat, isNaN(lng) ? null : lng]
     );
     res.json({ ok: true });
   } catch (err) {

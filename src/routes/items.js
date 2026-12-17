@@ -4,6 +4,64 @@ const { KATEGORI, isServiceKategori, requireRole } = require('../helpers');
 
 const router = express.Router();
 
+// Endpoint pencarian bengkel terdekat berdasarkan Haversine formula
+router.get('/nearest-bengkel', async (req, res) => {
+  try {
+    const lat = parseFloat(req.query.lat);
+    const lng = parseFloat(req.query.lng);
+
+    const [rows] = await db.query(
+      `SELECT id, nama_bengkel, alamat, nomor_wa, latitude, longitude, created_at
+       FROM bengkel
+       WHERE status = 'active'`
+    );
+
+    let list = rows.map((b) => {
+      let distance = null;
+      if (!isNaN(lat) && !isNaN(lng) && b.latitude !== null && b.longitude !== null) {
+        const R = 6371;
+        const dLat = ((b.latitude - lat) * Math.PI) / 180;
+        const dLon = ((b.longitude - lng) * Math.PI) / 180;
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos((lat * Math.PI) / 180) *
+            Math.cos((b.latitude * Math.PI) / 180) *
+            Math.sin(dLon / 2) *
+            Math.sin(dLon / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        distance = Number((R * c).toFixed(1));
+      }
+      return { ...b, distance };
+    });
+
+    list.sort((a, b) => {
+      if (a.distance !== null && b.distance !== null) return a.distance - b.distance;
+      if (a.distance !== null) return -1;
+      if (b.distance !== null) return 1;
+      return a.id - b.id;
+    });
+
+    res.json({ bengkel: list });
+  } catch (err) {
+    res.status(500).json({ error: 'Gagal mencari bengkel terdekat.' });
+  }
+});
+
+// Endpoint publik daftar bengkel active beserta latitude & longitude untuk Haversine
+router.get('/bengkel-list', async (req, res) => {
+  try {
+    const [rows] = await db.query(
+      `SELECT id, nama_bengkel, alamat, nomor_wa, latitude, longitude, created_at
+       FROM bengkel
+       WHERE status = 'active'
+       ORDER BY id ASC`
+    );
+    res.json({ bengkel: rows });
+  } catch (err) {
+    res.status(500).json({ error: 'Gagal memuat daftar bengkel.' });
+  }
+});
+
 // Bengkel mitra terlama (paling terpercaya) untuk tombol Panggil Darurat
 router.get('/emergency-bengkel', async (req, res) => {
   try {
@@ -137,7 +195,7 @@ router.put('/items/:id', requireRole('bengkel'), async (req, res) => {
   }
 });
 
-// Hapus layanan â€” HANYA pemilik bengkel
+// Hapus layanan HANYA pemilik bengkel
 router.delete('/items/:id', requireRole('bengkel'), async (req, res) => {
   try {
     const [own] = await db.query(
