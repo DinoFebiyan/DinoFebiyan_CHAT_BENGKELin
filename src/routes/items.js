@@ -79,13 +79,13 @@ router.get('/emergency-bengkel', async (req, res) => {
   }
 });
 
-// Katalog publik (tanpa login) â€” hanya bengkel berstatus active
+// Katalog publik (tanpa login) — hanya bengkel berstatus active
 router.get('/items', async (req, res) => {
   try {
-    const { q, kategori, sort } = req.query;
+    const { q, kategori, sort, lat, lng } = req.query;
     let sql = `
       SELECT l.id, l.bengkel_id, l.nama, l.kategori, l.harga, l.stok, l.deskripsi,
-             l.image_url, b.nama_bengkel, b.nomor_wa, b.alamat
+             l.image_url, b.nama_bengkel, b.nomor_wa, b.alamat, b.latitude, b.longitude
       FROM layanan l
       JOIN bengkel b ON b.id = l.bengkel_id
       WHERE b.status = 'active'`;
@@ -104,10 +104,36 @@ router.get('/items', async (req, res) => {
 
     const [rows] = await db.query(sql, params);
 
-    let items = rows;
-    if (sort === 'price-asc') items = rows.slice().sort((a, b) => a.harga - b.harga);
-    else if (sort === 'price-desc') items = rows.slice().sort((a, b) => b.harga - a.harga);
-    else if (sort === 'stock-desc') items = rows.slice().sort((a, b) => b.stok - a.stok);
+    let items = rows.map((item) => {
+      let distance = null;
+      const userLat = parseFloat(lat);
+      const userLng = parseFloat(lng);
+      if (!isNaN(userLat) && !isNaN(userLng) && item.latitude !== null && item.longitude !== null) {
+        const R = 6371;
+        const dLat = ((item.latitude - userLat) * Math.PI) / 180;
+        const dLon = ((item.longitude - userLng) * Math.PI) / 180;
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos((userLat * Math.PI) / 180) *
+            Math.cos((item.latitude * Math.PI) / 180) *
+            Math.sin(dLon / 2) *
+            Math.sin(dLon / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        distance = Number((R * c).toFixed(1));
+      }
+      return { ...item, distance };
+    });
+
+    if (sort === 'nearest') {
+      items.sort((a, b) => {
+        if (a.distance !== null && b.distance !== null) return a.distance - b.distance;
+        if (a.distance !== null) return -1;
+        if (b.distance !== null) return 1;
+        return a.id - b.id;
+      });
+    } else if (sort === 'price-asc') items.sort((a, b) => a.harga - b.harga);
+    else if (sort === 'price-desc') items.sort((a, b) => b.harga - a.harga);
+    else if (sort === 'stock-desc') items.sort((a, b) => b.stok - a.stok);
 
     res.json({ items, kategori: KATEGORI });
   } catch (err) {

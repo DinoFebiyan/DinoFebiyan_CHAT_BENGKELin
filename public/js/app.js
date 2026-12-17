@@ -58,9 +58,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnGps = $('btnGps');
   if (btnGps) {
     btnGps.addEventListener('click', async () => {
-      btnGps.textContent = '📍 Mendeteksi GPS...';
+      btnGps.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; margin-right:4px;" class="animate-spin"><path d="M22 12A10 10 0 1 1 12 2v10z"/></svg> Mendeteksi GPS...`;
       const coords = await requestUserLocation(false);
-      btnGps.textContent = coords ? '📍 GPS Aktif' : '📍 Ambil Lokasi GPS';
+      btnGps.innerHTML = coords ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; margin-right:4px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> GPS Aktif` : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; margin-right:4px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Ambil Lokasi GPS`;
       if (coords) {
         const locInput = $('riderLocation');
         if (locInput) locInput.value = `Koordinat GPS: ${coords.latitude.toFixed(4)}, ${coords.longitude.toFixed(4)}`;
@@ -228,6 +228,12 @@ function switchView(view) {
       el.classList.add('view-anim');
     }
   });
+
+  const footerEl = document.querySelector('.site-footer');
+  if (footerEl) {
+    footerEl.classList.toggle('hidden', view !== 'catalog');
+  }
+
   if (view === 'catalog') loadCatalog();
   if (view === 'bengkel') loadBengkelDashboard();
   if (view === 'admin') loadAdminPanel();
@@ -351,6 +357,14 @@ async function loadCatalog() {
     if (q) params.set('q', q);
     if (kategori && kategori !== 'ALL') params.set('kategori', kategori);
     if (sort && sort !== 'default') params.set('sort', sort);
+
+    if (sort === 'nearest' && !userCoords) {
+      await requestUserLocation(true);
+    }
+    if (sort === 'nearest' && userCoords) {
+      params.set('lat', userCoords.latitude);
+      params.set('lng', userCoords.longitude);
+    }
 
     const data = await api('/api/items?' + params.toString());
     state.catalog = data.items;
@@ -509,7 +523,7 @@ async function openEmergencyModal() {
   const listEl = $('emgBengkelList');
   if (loadingEl) {
     loadingEl.classList.remove('hidden');
-    loadingEl.textContent = '📡 Mendapatkan posisi GPS Anda...';
+    loadingEl.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px; margin-right:6px;" class="animate-spin"><path d="M22 12A10 10 0 1 1 12 2v10z"/></svg> Mendapatkan posisi GPS Anda...`;
   }
   if (listEl) listEl.innerHTML = '';
 
@@ -519,7 +533,7 @@ async function openEmergencyModal() {
     if (coords) userCoords = coords;
   }
 
-  if (loadingEl) loadingEl.textContent = '🔍 Menghitung jarak ke bengkel terdekat di Jawa Timur...';
+  if (loadingEl) loadingEl.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px; margin-right:6px;" class="animate-spin"><path d="M22 12A10 10 0 1 1 12 2v10z"/></svg> Menghitung jarak ke bengkel terdekat di Jawa Timur...`;
 
   try {
     const latParam = coords ? `?lat=${coords.latitude}&lng=${coords.longitude}` : '';
@@ -537,7 +551,7 @@ async function openEmergencyModal() {
       listEl.innerHTML = bengkelArr
         .map((b) => {
           const distBadge = b.distance !== null 
-            ? `<span class="stock-pill" style="background:#dbeafe; color:#1e40af;">📍 ${b.distance} km</span>`
+            ? `<span class="stock-pill" style="background:#dbeafe; color:#1e40af; display:inline-flex; align-items:center; gap:4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>${b.distance} km</span>`
             : `<span class="stock-pill" style="background:#f3f4f6; color:#4b5563;">Jawa Timur</span>`;
           
           return `
@@ -1069,9 +1083,9 @@ function setupGpsButton(btnId, latId, lngId) {
   const btn = $(btnId);
   if (!btn) return;
   btn.addEventListener('click', async () => {
-    btn.textContent = '📍 Mendeteksi GPS...';
+    btn.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; margin-right:4px;" class="animate-spin"><path d="M22 12A10 10 0 1 1 12 2v10z"/></svg> Mendeteksi GPS...`;
     const coords = await requestUserLocation(false);
-    btn.textContent = coords ? '📍 Lokasi Berhasil Diambil' : '📍 Gunakan Lokasi Saat Ini (GPS)';
+    btn.innerHTML = coords ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; margin-right:4px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Lokasi Berhasil Diambil` : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px; margin-right:4px;"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg> Gunakan Lokasi Saat Ini (GPS)`;
     if (coords) {
       const latEl = $(latId);
       const lngEl = $(lngId);

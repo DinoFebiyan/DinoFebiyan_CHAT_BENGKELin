@@ -2,7 +2,7 @@ require('dotenv').config();
 const db = require('../src/db');
 const bcrypt = require('bcryptjs');
 
-const JATIM_BENGKEL = [
+const BENGKEL = [
   {
     nama_akun: 'Eko Wahyudi (Bengkel Surya Surabaya)',
     email: 'surabaya@bengkelin.id',
@@ -135,15 +135,15 @@ const JATIM_BENGKEL = [
   },
 ];
 
-async function seedJatim() {
-  console.log('[INFO] Memulai migrasi database & seeding wilayah Jawa Timur...');
+async function seedBengkel() {
+  console.log('[INFO] Memulai migrasi database & seeding bengkel...');
 
   // 1. Pastikan kolom latitude & longitude ada di tabel bengkel
   await db.query(`ALTER TABLE bengkel ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION`);
   await db.query(`ALTER TABLE bengkel ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION`);
   console.log('[OK] Kolom latitude & longitude terverifikasi di tabel bengkel.');
 
-  for (const b of JATIM_BENGKEL) {
+  for (const b of BENGKEL) {
     // Cek apakah user email sudah ada
     const [existingUser] = await db.query('SELECT id FROM users WHERE email = ?', [b.email]);
     let userId;
@@ -190,11 +190,11 @@ async function seedJatim() {
     }
   }
 
-  console.log(`[OK] Berhasil melakukan seeding ${JATIM_BENGKEL.length} bengkel wilayah Jawa Timur dengan koordinat akurat.`);
+  console.log(`[OK] Berhasil melakukan seeding ${BENGKEL.length} bengkel dengan koordinat akurat.`);
   await db.getPool().end();
 }
 
-seedJatim().catch((err) => {
-  console.error('[GAGAL SEED JATIM]', err);
+seedBengkel().catch((err) => {
+  console.error('[GAGAL SEED BENGKEL]', err);
   process.exit(1);
 });
