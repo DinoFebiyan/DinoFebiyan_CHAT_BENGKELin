@@ -54,21 +54,25 @@ router.post('/login', async (req, res) => {
     const match = await bcrypt.compare(password, user.password_hash);
     if (!match) return res.status(401).json({ error: 'Email atau password salah.' });
 
-    req.session.user = { id: user.id, nama: user.nama, email: user.email, role: user.role };
-
     let bengkelId = null;
+    let bengkelStatus = null;
     if (user.role === 'bengkel') {
       const [b] = await db.query('SELECT id, nomor_wa, status FROM bengkel WHERE user_id = ?', [user.id]);
       if (b.length) {
         bengkelId = b[0].id;
-        req.session.bengkelId = bengkelId;
-        return res.json({
-          user: { id: user.id, nama: user.nama, email: user.email, role: user.role, bengkelId, status: b[0].status, nomorWa: b[0].nomor_wa },
-        });
+        bengkelStatus = b[0].status;
+        if (bengkelStatus !== 'active') {
+          return res.status(403).json({ error: 'Akun bengkel Anda belum disetujui oleh admin atau sedang ditolak/nonaktif. Silakan hubungi admin.' });
+        }
+      } else {
+        return res.status(403).json({ error: 'Data bengkel tidak ditemukan untuk akun ini.' });
       }
     }
 
-    res.json({ user: { id: user.id, nama: user.nama, email: user.email, role: user.role, bengkelId } });
+    req.session.user = { id: user.id, nama: user.nama, email: user.email, role: user.role };
+    if (bengkelId) req.session.bengkelId = bengkelId;
+
+    res.json({ user: { id: user.id, nama: user.nama, email: user.email, role: user.role, bengkelId, status: bengkelStatus } });
   } catch (err) {
     res.status(500).json({ error: 'Gagal login.' });
   }

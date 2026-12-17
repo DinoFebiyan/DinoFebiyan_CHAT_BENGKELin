@@ -980,7 +980,7 @@ function renderAdminBengkelTable(list) {
                   ? `<button type="button" class="btn btn-outline btn-sm" data-status="${b.id}" data-val="suspended">Nonaktifkan</button>`
                   : `<button type="button" class="btn btn-ok btn-sm" data-status="${b.id}" data-val="active">Aktifkan</button>`
             }
-            <button type="button" class="btn btn-danger btn-sm" data-delbengkel="${b.id}">Hapus</button>
+            ${b.status === 'suspended' ? `<button type="button" class="btn btn-danger btn-sm" data-delbengkel="${b.id}">Hapus</button>` : ''}
           </div>
         </td>
       </tr>`
@@ -991,16 +991,23 @@ function renderAdminBengkelTable(list) {
     btn.addEventListener('click', async () => {
       const val = btn.dataset.val;
       try {
-        await api(`/api/admin/bengkel/${btn.dataset.status}/status`, {
+        const res = await api(`/api/admin/bengkel/${btn.dataset.status}/status`, {
           method: 'PUT',
           body: { status: val },
         });
         const msg = {
           active: 'Bengkel disetujui & diaktifkan.',
-          rejected: 'Pendaftaran bengkel ditolak.',
+          rejected: 'Pendaftaran bengkel ditolak dan data dihapus.',
           suspended: 'Bengkel dinonaktifkan — katalog disembunyikan dari publik.',
         };
         showToast(msg[val] || 'Status bengkel diperbarui.');
+        
+        if (res.waUrl) {
+          if (confirm('Buka WhatsApp untuk mengirim pesan status ke Mitra Bengkel?')) {
+            window.open(res.waUrl, '_blank');
+          }
+        }
+
         loadAdminPanel();
       } catch (err) {
         showToast(err.message, true);
