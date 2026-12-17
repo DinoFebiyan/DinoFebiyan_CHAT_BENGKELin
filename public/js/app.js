@@ -204,16 +204,18 @@ function resetPasswordVisibility() {
 function renderNav() {
   const navRight = $('navRight');
   if (state.user) {
+    const dashboardPath = state.user.role === 'admin' ? '/admin' : '/dashboard';
     navRight.innerHTML = `
-      <div class="nav-user">
-        <span class="nav-user-name" title="${escapeHTML(state.user.nama)}">${escapeHTML(state.user.nama)}</span>
+      <div class="nav-user" style="cursor:pointer;" id="navUserBadge" title="Buka Dashboard">
+        <span class="nav-user-name">${escapeHTML(state.user.nama)}</span>
         <span class="uc-role">${escapeHTML(state.user.role)}</span>
       </div>
       <button type="button" class="btn-logout" id="btnLogout">Keluar</button>`;
+    $('navUserBadge').addEventListener('click', () => navigateTo(dashboardPath));
     $('btnLogout').addEventListener('click', doLogout);
   } else {
     navRight.innerHTML = `<button type="button" class="btn-nav" id="btnGoLogin">Masuk</button>`;
-    $('btnGoLogin').addEventListener('click', () => showAuth('login'));
+    $('btnGoLogin').addEventListener('click', () => navigateTo('/masuk'));
   }
 }
 
@@ -241,6 +243,78 @@ function switchView(view) {
   window.scrollTo(0, 0);
 }
 
+/* ============ HTML5 HISTORY ROUTING ============ */
+function navigateTo(path, { replace = false } = {}) {
+  if (replace) {
+    window.history.replaceState({}, '', path);
+  } else {
+    window.history.pushState({}, '', path);
+  }
+  handleRoute(path);
+}
+
+async function handleRoute(pathname) {
+  const path = pathname || window.location.pathname;
+  
+  // Ambil sesi user jika belum ada
+  if (!state.user) {
+    try {
+      const data = await api('/api/auth/me');
+      if (data.user) state.user = data.user;
+    } catch {}
+  }
+
+  const role = currentRole();
+
+  if (path === '/admin') {
+    if (role !== 'admin') {
+      navigateTo(role === 'bengkel' ? '/dashboard' : '/masuk', { replace: true });
+      if (role === 'guest') showAuth('login');
+      return;
+    }
+    hideAuth();
+    switchView('admin');
+  } else if (path === '/dashboard') {
+    if (role !== 'bengkel') {
+      navigateTo(role === 'admin' ? '/admin' : '/masuk', { replace: true });
+      if (role === 'guest') showAuth('login');
+      return;
+    }
+    hideAuth();
+    switchView('bengkel');
+  } else if (path === '/masuk') {
+    if (role !== 'guest') {
+      navigateTo(role === 'admin' ? '/admin' : '/dashboard', { replace: true });
+      return;
+    }
+    switchView('catalog');
+    showAuth('login');
+  } else if (path === '/daftar') {
+    if (role !== 'guest') {
+      navigateTo(role === 'admin' ? '/admin' : '/dashboard', { replace: true });
+      return;
+    }
+    switchView('catalog');
+    showAuth('register');
+  } else {
+    // Default '/' atau lainnya
+    if (role === 'admin' && path === '/') {
+      navigateTo('/admin', { replace: true });
+      return;
+    }
+    if (role === 'bengkel' && path === '/') {
+      navigateTo('/dashboard', { replace: true });
+      return;
+    }
+    hideAuth();
+    switchView('catalog');
+  }
+}
+
+window.addEventListener('popstate', () => {
+  handleRoute(window.location.pathname);
+});
+
 /* ============ AUTH OVERLAY ============ */
 function showAuth(tab) {
   $('authScreen').classList.remove('hidden');
@@ -259,7 +333,7 @@ function hideAuth() {
 async function doLogout() {
   try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
   state.user = null;
-  switchView('catalog');
+  navigateTo('/');
   showToast('Anda telah keluar.');
 }
 
@@ -278,10 +352,16 @@ $('tabRegister').addEventListener('click', () => {
   $('loginForm').classList.add('hidden');
 });
 
-$('authClose').addEventListener('click', hideAuth);
+$('authClose').addEventListener('click', () => {
+  hideAuth();
+  navigateTo('/');
+});
 
 $('authScreen').addEventListener('click', (e) => {
-  if (e.target === $('authScreen')) hideAuth();
+  if (e.target === $('authScreen')) {
+    hideAuth();
+    navigateTo('/');
+  }
 });
 
 function showLoginError(message) {
@@ -1071,11 +1151,10 @@ $('btnCancelBengkel').addEventListener('click', () => {
   $('bengkelForm').reset();
 });
 
-/* Logo: pengguna masuk diarahkan ke dashboardnya, tamu ke katalog */
 $('brandHome').addEventListener('click', (e) => {
   e.preventDefault();
   const role = currentRole();
-  switchView(role === 'admin' ? 'admin' : role === 'bengkel' ? 'bengkel' : 'catalog');
+  navigateTo(role === 'admin' ? '/admin' : role === 'bengkel' ? '/dashboard' : '/');
 });
 
 /* ============ GPS HELPERS UNTUK FORM REGISTRASI, PROFIL, DAN ADMIN ============ */
@@ -1105,5 +1184,5 @@ setupGpsButton('btnBkGps', 'bkLat', 'bkLng');
     const data = await api('/api/auth/me');
     if (data.user) state.user = data.user;
   } catch {}
-  showApp();
+  handleRoute(window.location.pathname);
 })();

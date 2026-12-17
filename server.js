@@ -12,7 +12,6 @@ const app = express();
 
 app.use(express.json({ limit: '6mb' }));
 
-// Diagnostik: cek status database & env yang terdeteksi
 app.get('/api/health', async (req, res) => {
   const envSet = ['DATABASE_URL', 'POSTGRES_URL', 'POSTGRESQL_URL'].filter((k) => !!process.env[k]);
   try {
@@ -23,8 +22,6 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
-// ============ SESI STATELESS (cookie bertanda tangan HMAC) ============
-// Kompatibel serverless (Vercel): tidak menyimpan state di memori proses.
 const SESSION_COOKIE = 'bengkelin_sess';
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 hari (detik)
 
@@ -61,7 +58,6 @@ app.use((req, res, next) => {
     }
   }
 
-  // Tulis cookie hanya jika isi sesi berubah (login/logout/update profil)
   const origEnd = res.end.bind(res);
   res.end = function patchedEnd(...args) {
     const current = JSON.stringify(req.session);
@@ -88,16 +84,16 @@ app.use('/api', itemRoutes);
 app.use('/api/admin', adminRoutes);
 
 app.use(express.static(path.join(__dirname, 'public')));
+app.get(['/dashboard', '/admin', '/masuk', '/daftar'], (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
 app.use((req, res) => {
   if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Endpoint tidak ditemukan.' });
-  // Di serverless (Vercel), / dilayani oleh CDN dari public/index.html;
-  // fallback ini untuk lokal maupun path SPA yang tidak punya file statis.
   res.sendFile(path.join(__dirname, 'public', 'index.html'), (err) => {
     if (err && !res.headersSent) res.redirect('/');
   });
 });
 
-// Hanya listen saat dijalankan langsung (bukan saat di-import oleh serverless Vercel)
 if (require.main === module) {
   const PORT = process.env.PORT || 3000;
   app.listen(PORT, () => {
