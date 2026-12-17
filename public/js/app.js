@@ -613,7 +613,7 @@ async function openEmergencyModal() {
     if (coords) userCoords = coords;
   }
 
-  if (loadingEl) loadingEl.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px; margin-right:6px;" class="animate-spin"><path d="M22 12A10 10 0 1 1 12 2v10z"/></svg> Menghitung jarak ke bengkel terdekat di Jawa Timur...`;
+  if (loadingEl) loadingEl.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px; margin-right:6px;" class="animate-spin"><path d="M22 12A10 10 0 1 1 12 2v10z"/></svg> Menghitung jarak ke bengkel terdekat...`;
 
   try {
     const latParam = coords ? `?lat=${coords.latitude}&lng=${coords.longitude}` : '';
@@ -632,14 +632,14 @@ async function openEmergencyModal() {
         .map((b) => {
           const distBadge = b.distance !== null 
             ? `<span class="stock-pill" style="background:#dbeafe; color:#1e40af; display:inline-flex; align-items:center; gap:4px;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>${b.distance} km</span>`
-            : `<span class="stock-pill" style="background:#f3f4f6; color:#4b5563;">Jawa Timur</span>`;
+            : `<span class="stock-pill" style="background:#f3f4f6; color:#4b5563;">Indonesia</span>`;
           
           return `
             <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:12px 14px; display:flex; flex-direction:column; gap:6px;">
               <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
                 <div>
                   <strong style="font-size:0.98rem; display:block; margin-bottom:2px;">${escapeHTML(b.nama_bengkel)}</strong>
-                  <span style="font-size:0.78rem; color:var(--text-muted); display:block;">${escapeHTML(b.alamat || 'Jawa Timur')}</span>
+                  <span style="font-size:0.78rem; color:var(--text-muted); display:block;">${escapeHTML(b.alamat || 'Indonesia')}</span>
                 </div>
                 ${distBadge}
               </div>
